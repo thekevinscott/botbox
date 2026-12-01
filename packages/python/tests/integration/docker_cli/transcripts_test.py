@@ -17,9 +17,18 @@ def files(root: Path) -> dict[str, str]:
 
 def pi(home: Path) -> PiAgent:
     home.mkdir()
-    (home / "auth.json").write_text("{}")
     (home / "models.json").write_text(
-        json.dumps({"providers": {"custom": {"baseUrl": "https://models.example"}}})
+        json.dumps(
+            {
+                "providers": {
+                    "custom": {
+                        "baseUrl": "https://models.example",
+                        "api": "openai-completions",
+                        "apiKey": "sk-test",
+                    }
+                }
+            }
+        )
     )
     return PiAgent("custom", "m", host_home=home)
 

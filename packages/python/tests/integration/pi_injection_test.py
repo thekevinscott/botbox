@@ -1,4 +1,5 @@
-"""PiAgent on OpenRouter: the box's home gets a placeholder, the proxy gets the key."""
+"""PiAgent on OpenRouter or a custom provider: the box's home gets a placeholder, the proxy gets
+the key."""
 
 import json
 from pathlib import Path
@@ -24,7 +25,11 @@ def pi_home(tmp_path: Path) -> Path:
     models = {
         "providers": {
             "openrouter": {"apiKey": HOST_KEY, "headers": {"X-Key": HOST_KEY}, "api": "x"},
-            "ollama": {"baseUrl": "http://models.example/v1", "apiKey": OTHER_KEY},
+            "ollama": {
+                "baseUrl": "https://models.example/v1",
+                "api": "openai-completions",
+                "apiKey": OTHER_KEY,
+            },
         }
     }
     (home / "models.json").write_text(json.dumps(models))
@@ -83,10 +88,25 @@ def describe_a_pi_agent_on_openrouter() -> None:
 
 
 def describe_a_pi_agent_on_a_custom_provider() -> None:
-    def it_injects_nothing_and_copies_the_host_files(pi_home: Path, home: Path) -> None:
-        agent = PiAgent("ollama", host_home=pi_home)
-        assert agent.credential_source is None
-        assert agent.allow == ("models.example",)
-        staged_home(agent, home)
+    def it_stages_a_home_that_holds_no_real_key(pi_home: Path, home: Path) -> None:
+        staged_home(PiAgent("ollama", host_home=pi_home), home)
         staged = home / ".pi" / "agent"
-        assert (staged / "auth.json").read_text() == (pi_home / "auth.json").read_text()
+        assert json.loads((staged / "auth.json").read_text()) == {}
+        assert json.loads((staged / "models.json").read_text()) == {
+            "providers": {
+                "ollama": {
+                    "baseUrl": "http://127.0.0.1:41894/v1",
+                    "api": "openai-completions",
+                    "apiKey": "botbox-placeholder",
+                }
+            }
+        }
+
+    def it_hands_the_proxy_the_providers_key(pi_home: Path) -> None:
+        agent = PiAgent("ollama", host_home=pi_home)
+        assert agent.allow == ()
+        credential = agent.credential_source.read()
+        assert credential.secret == f"Bearer {OTHER_KEY}"
+        assert credential.injection.upstream == "models.example"
+        assert credential.injection.paths == "/v1/chat/completions"
+        assert credential.injection.methods == ("POST",)

@@ -47,7 +47,7 @@ class OpenRouterKey:
         provider = {k: v for k, v in providers.get(PROVIDER, {}).items() if k not in SECRETS}
         for field in ("models", "modelOverrides"):
             if field in provider:
-                provider[field] = _without_secrets(provider[field])
+                provider[field] = without_secrets(provider[field], "OpenRouter")
         return json.dumps({"providers": {PROVIDER: {**provider, "baseUrl": BASE_URL}}})
 
     def _host_key(self) -> str:
@@ -64,7 +64,7 @@ class OpenRouterKey:
         return key
 
 
-def _without_secrets(models: Any) -> Any:
+def without_secrets(models: Any, label: str) -> Any:
     """`models`, a list or a dict of model entries, with each entry's `headers` dropped. Raises
     `ValueError` for an entry with a `baseUrl`."""
 
@@ -73,8 +73,8 @@ def _without_secrets(models: Any) -> Any:
             return entry
         if "baseUrl" in entry:
             raise ValueError(
-                f"OpenRouter model {name!r} sets its own baseUrl; botbox sends OpenRouter"
-                " models only through the credential proxy"
+                f"{label} model {name!r} sets its own baseUrl; botbox sends {label} models"
+                " only through the credential proxy"
             )
         return {k: v for k, v in entry.items() if k != "headers"}
 

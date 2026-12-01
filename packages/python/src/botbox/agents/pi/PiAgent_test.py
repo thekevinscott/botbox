@@ -1,4 +1,3 @@
-import json
 from collections.abc import Iterator
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -27,9 +26,26 @@ class Key:
         return f"models from {host}"
 
 
+class ProviderKey:
+    """Stands in for `ProviderKey`: a catalogue that names where it came from."""
+
+    def __init__(self, path: Path, provider: str) -> None:
+        self.path = path
+        self.provider = provider
+
+    def placeholder(self) -> str:
+        return "empty"
+
+    def models(self) -> str:
+        return f"{self.provider} from {self.path}"
+
+
 @pytest.fixture(autouse=True)
-def openrouter_key() -> Iterator[None]:
-    with patch(f"{__package__}.PiAgent.OpenRouterKey", Key):
+def keys() -> Iterator[None]:
+    with (
+        patch(f"{__package__}.PiAgent.OpenRouterKey", Key),
+        patch(f"{__package__}.PiAgent.ProviderKey", ProviderKey),
+    ):
         yield
 
 
@@ -45,37 +61,6 @@ def pi_home(tmp_path: Path) -> Path:
 @pytest.fixture
 def agent(pi_home: Path) -> PiAgent:
     return PiAgent(provider="openrouter", host_home=pi_home)
-
-
-@pytest.fixture
-def custom_home(tmp_path: Path) -> Path:
-    home = tmp_path / "custom-home"
-    home.mkdir()
-    (home / "auth.json").write_text("{}")
-    (home / "models.json").write_text(
-        json.dumps({"providers": {"ollama": {"baseUrl": "http://models.example:11434/v1"}}})
-    )
-    return home
-
-
-@pytest.fixture
-def models_home(custom_home: Path) -> Path:
-    (custom_home / "models.json").write_text(
-        json.dumps(
-            {
-                "providers": {
-                    "ollama": {
-                        "baseUrl": "https://default.example/v1",
-                        "models": [
-                            {"id": "special", "baseUrl": "https://special.example/v1"},
-                            {"id": "plain"},
-                        ],
-                    }
-                }
-            }
-        )
-    )
-    return custom_home
 
 
 class Home:
@@ -152,72 +137,17 @@ def describe_the_provider() -> None:
         assert isinstance(source, Key)
         assert source.api_key == "sk-or-test"
 
-    def it_copies_a_custom_providers_credentials_in(custom_home: Path) -> None:
-        assert PiAgent("ollama", host_home=custom_home).credential_source is None
+    def it_allows_no_host_on_a_custom_provider(tmp_path: Path) -> None:
+        assert PiAgent("ollama", host_home=tmp_path).allow == ()
 
-    def it_allows_the_host_of_a_custom_providers_base_url(custom_home: Path) -> None:
-        assert PiAgent("ollama", host_home=custom_home).allow == ("models.example",)
+    def it_has_the_proxy_send_a_custom_providers_key_from_models_json(tmp_path: Path) -> None:
+        source = PiAgent("ollama", host_home=tmp_path).credential_source
+        assert isinstance(source, ProviderKey)
+        assert (source.path, source.provider) == (tmp_path / "models.json", "ollama")
 
-    def it_reads_models_json_with_comments_and_trailing_commas(custom_home: Path) -> None:
-        (custom_home / "models.json").write_text(
-            '// providers\n{"providers": {"ollama": {\n'
-            '  /* local */ "baseUrl": "https://models.example/v1",\n},},}\n'
-        )
-        assert PiAgent("ollama", host_home=custom_home).allow == ("models.example",)
-
-    def it_allows_the_host_of_the_selected_models_own_base_url(models_home: Path) -> None:
-        assert PiAgent("ollama", "special", host_home=models_home).allow == ("special.example",)
-
-    def it_falls_back_to_the_providers_base_url_for_a_model_without_one(
-        models_home: Path,
-    ) -> None:
-        assert PiAgent("ollama", "plain", host_home=models_home).allow == ("default.example",)
-
-    def it_falls_back_to_the_providers_base_url_for_an_undefined_model(
-        models_home: Path,
-    ) -> None:
-        assert PiAgent("ollama", "other", host_home=models_home).allow == ("default.example",)
-
-    def it_allows_every_host_the_provider_may_use_when_no_model_is_set(
-        models_home: Path,
-    ) -> None:
-        assert PiAgent("ollama", host_home=models_home).allow == (
-            "default.example",
-            "special.example",
-        )
-
-    def it_takes_the_host_from_the_model_when_the_provider_has_no_base_url(
-        models_home: Path,
-    ) -> None:
-        (models_home / "models.json").write_text(
-            json.dumps(
-                {
-                    "providers": {
-                        "ollama": {
-                            "models": [{"id": "special", "baseUrl": "https://special.example"}]
-                        }
-                    }
-                }
-            )
-        )
-        assert PiAgent("ollama", "special", host_home=models_home).allow == ("special.example",)
-
-    def it_refuses_a_provider_missing_from_models_json(custom_home: Path) -> None:
-        with pytest.raises(ValueError, match=r"'vllm'.*models\.json"):
-            PiAgent("vllm", host_home=custom_home)
-
-    def it_refuses_a_custom_provider_with_no_base_url(custom_home: Path) -> None:
-        (custom_home / "models.json").write_text(json.dumps({"providers": {"ollama": {}}}))
-        with pytest.raises(ValueError, match="baseUrl"):
-            PiAgent("ollama", host_home=custom_home)
-
-    def it_refuses_a_custom_provider_when_there_is_no_models_json(tmp_path: Path) -> None:
-        with pytest.raises(ValueError, match=r"'ollama'.*models\.json"):
-            PiAgent("ollama", host_home=tmp_path)
-
-    def it_refuses_a_custom_provider_with_an_api_key(custom_home: Path) -> None:
+    def it_refuses_a_custom_provider_with_an_api_key(tmp_path: Path) -> None:
         with pytest.raises(ValueError, match="api_key"):
-            PiAgent("ollama", api_key="k", host_home=custom_home)
+            PiAgent("ollama", api_key="k", host_home=tmp_path)
 
 
 def describe_stage_auth() -> None:
@@ -242,26 +172,13 @@ def describe_stage_auth() -> None:
         agent.stage_auth(home)
         assert staged(home, "models.json") == "models from None"
 
-    def it_copies_a_custom_providers_key_and_catalogue(
-        custom_home: Path, home: "HomeFiles"
+    def it_stages_an_empty_login_and_the_proxied_catalogue_on_a_custom_provider(
+        tmp_path: Path, home: "HomeFiles"
     ) -> None:
-        PiAgent("ollama", host_home=custom_home).stage_auth(home)
+        PiAgent("ollama", host_home=tmp_path).stage_auth(home)
         assert list(home.files) == [".pi/agent/auth.json", ".pi/agent/models.json"]
-        assert staged(home, "auth.json") == "{}"
-        assert staged(home, "models.json") == (custom_home / "models.json").read_text()
-
-    def it_makes_a_custom_providers_files_readable_by_their_owner_only(
-        custom_home: Path, home: "HomeFiles"
-    ) -> None:
-        PiAgent("ollama", host_home=custom_home).stage_auth(home)
-        assert {mode for _, mode in home.files.values()} == {0o600}
-
-    def it_raises_when_the_host_has_no_key_for_a_custom_provider(
-        custom_home: Path, home: "HomeFiles"
-    ) -> None:
-        (custom_home / "auth.json").unlink()
-        with pytest.raises(FileNotFoundError, match=r"auth\.json"):
-            PiAgent("ollama", host_home=custom_home).stage_auth(home)
+        assert staged(home, "auth.json") == "empty"
+        assert staged(home, "models.json") == f"ollama from {tmp_path / 'models.json'}"
 
 
 def describe_api_key() -> None:
@@ -316,16 +233,13 @@ def describe_command() -> None:
             "pi -p 'Fix the tests' --mode json"
         )
 
-    def it_passes_a_custom_provider_through(custom_home: Path) -> None:
-        assert PiAgent("ollama", "m", host_home=custom_home).command("hi") == (
+    def it_passes_a_custom_provider_through() -> None:
+        assert PiAgent("ollama", "m").command("hi") == (
             "pi -p hi --mode json --provider ollama --model m"
         )
 
-    def it_shell_quotes_the_provider(tmp_path: Path) -> None:
-        (tmp_path / "models.json").write_text(
-            json.dumps({"providers": {"a b; id": {"baseUrl": "https://models.example"}}})
-        )
-        agent = PiAgent("a b; id", "m", host_home=tmp_path)
+    def it_shell_quotes_the_provider() -> None:
+        agent = PiAgent("a b; id", "m")
         assert agent.command("hi") == "pi -p hi --mode json --provider 'a b; id' --model m"
 
     def it_shell_quotes_the_prompt() -> None:
