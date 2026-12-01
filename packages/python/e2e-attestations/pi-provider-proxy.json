@@ -1,0 +1,7 @@
+{
+  "command": "uv run --env-file ../../.env pytest tests/e2e/pi_custom_provider_test.py tests/e2e/pi_openrouter_test.py",
+  "ran_at": 1796137089,
+  "exit_code": 0,
+  "commit": "48e3ea94c25fda2837333bb0a310152c78db6583",
+  "branch": "pi-provider-proxy"
+}
