@@ -79,7 +79,7 @@ There is no network at run time beyond the allowlist, so installs belong in the 
 
 ### Credential Proxy
 
-Some credentials never enter the box. Today those are Claude Code's and Codex's logins and `api_key`s (see [Claude Code](#claude-code) and [Codex](#codex)), and pi's OpenRouter key, from the host or `api_key` (see [pi](#pi)). pi's custom providers are staged in the home (see [Home and Credentials](#home-and-credentials)).
+Some credentials never enter the box. Today those are Claude Code's and Codex's logins and `api_key`s (see [Claude Code](#claude-code) and [Codex](#codex)), and pi's keys: OpenRouter's, from the host or `api_key`, and a custom provider's, from the host's `models.json` (see [pi](#pi)).
 
 For an injected login, botbox starts a second sidecar beside tinyproxy: Envoy, from the upstream `envoyproxy/envoy:v1.36.2` image pinned by digest. It runs as uid 101, with no capabilities, `no-new-privileges` and a cap of 64 processes. It sits on Docker's default bridge and connects to its one upstream itself, not through tinyproxy. It joins tinyproxy's PID namespace, so it dies with tinyproxy's init, as the agent does. It serves `credentials.sock` in the run's volume, beside tinyproxy's socket. In the agent container, the relay forwards `127.0.0.1:41894` to that socket, and the harness's base URL points there. The relay refuses to start if the agent runs as uid 101, as it does for tinyproxy's uid.
 
@@ -144,8 +144,8 @@ On a login, botbox runs the unmodified Claude Code, on your machine, with your o
 
 - **Image:** `agents/pi/Dockerfile`. Node, `git`, `ca-certificates`, `socat`, the relay, `python3`, `ripgrep`, `fd` and a pinned `@earendil-works/pi-coding-agent`. `PI_OFFLINE=1` stops pi reaching `pi.dev` for its version check and model catalog, which the box can't reach.
 - **Command:** `pi -p <prompt> --mode json`, plus `--provider <provider> --model <model>` when a model is set. pi rejects `--provider` without `--model`.
-- **Credentials:** on `openrouter`, `.pi/agent/auth.json` holds a placeholder key and `.pi/agent/models.json` sets the provider's `baseUrl` to the credential proxy, which adds `Authorization: Bearer <key>` to `POST /api/v1/chat/completions` on its way to `openrouter.ai`. The key is `api_key`, or the literal `openrouter` key in the host's `auth.json`, reread every 2 seconds as for Claude. For any other provider, `auth.json`, and `models.json` if present, are copied into `.pi/agent/`.
-- **Hosts:** none for `openrouter`, since the credential proxy carries the traffic. For any other provider, the host of its `baseUrl` in `models.json`.
+- **Credentials:** on `openrouter`, `.pi/agent/auth.json` holds a placeholder key and `.pi/agent/models.json` sets the provider's `baseUrl` to the credential proxy, which adds `Authorization: Bearer <key>` to `POST /api/v1/chat/completions` on its way to `openrouter.ai`. The key is `api_key`, or the literal `openrouter` key in the host's `auth.json`, reread every 2 seconds as for Claude. For any other provider, `.pi/agent/auth.json` is empty and `.pi/agent/models.json` holds only that provider, with a placeholder `apiKey` and its `baseUrl` at the credential proxy, which adds `Authorization: Bearer <key>` to `POST <baseUrl path>/chat/completions` on the `baseUrl`'s host. The key is the provider's literal `apiKey` in the host's `models.json`.
+- **Hosts:** none, since the credential proxy carries the traffic.
 - **Transcript:** `.pi/agent/sessions/**/*.jsonl`.
 
 In every harness the prompt, model and effort are shell-quoted before they go into the command.

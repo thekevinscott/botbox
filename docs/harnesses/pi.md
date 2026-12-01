@@ -16,7 +16,7 @@ PiAgent(
 | -------------- | ------------- | -------------------------------------------------------- |
 | `provider`     | required      | passed as `--provider`, with `model` only                |
 | `model`        | the CLI's own | passed as `--model`                                      |
-| `api_key`      | `None`        | a key for `provider`, instead of the host login          |
+| `api_key`      | `None`        | the OpenRouter key, instead of the host login            |
 | `tool_timeout` | `0`, no limit | seconds per bash call; see [Tool timeout](#tool-timeout) |
 
 `provider` comes first because it decides which host the proxy admits. pi takes `--provider` only with `--model`, so with no `model` pi picks its own default model, which may belong to another provider in `auth.json`.
@@ -30,13 +30,13 @@ async with Botbox(agent) as box:
 ## Providers
 
 - `openrouter`: OpenRouter, reached through the credential proxy. The CONNECT proxy admits no host for it.
-- Any other name: a provider defined in `~/.pi/agent/models.json`. The proxy admits the host of the selected model's `baseUrl`, or the provider's if the model sets none. With no `model`, it admits every host the provider's models use. If the provider isn't there, or no `baseUrl` has a host, `PiAgent` raises `ValueError`. `models.json` may carry comments and trailing commas, as pi allows. With `api_key` no `models.json` is staged, so only `openrouter` works.
+- Any other name: a provider defined in `~/.pi/agent/models.json`, reached through the credential proxy. It must use `api` `openai-completions` and an `https` `baseUrl` on port 443. `models.json` may carry comments and trailing commas, as pi allows. `api_key` raises `ValueError`: the key comes from `models.json`.
 
 ## Credentials
 
 On `openrouter`, the key stays on the host. By default it is the `openrouter` key in `~/.pi/agent/auth.json`, read on the host; pass `api_key` to use another. The box gets a placeholder key, and a `models.json` holding only `openrouter`, from the host's `models.json` if it has one, with its `apiKey` and `headers` dropped, each model's `headers` dropped, and its `baseUrl` at the credential proxy. A model there that sets its own `baseUrl` raises `ValueError` when the run starts, since it would go around the proxy. The proxy adds `Authorization: Bearer <key>` to `POST /api/v1/chat/completions` and refuses every other path, so the box can't read the key's metadata or balance. The key must be a literal. One that is a `!command` or an env var name raises `ValueError` when the run starts.
 
-For any other provider, botbox copies `~/.pi/agent/auth.json` into the box, and `models.json` beside it if it exists. That copy holds every provider's key.
+For any other provider, the key is the provider's `apiKey` in `~/.pi/agent/models.json`, read on the host. The box gets an empty `auth.json`, and a `models.json` holding only that provider, with a placeholder `apiKey`, its `headers` and each model's `headers` dropped, and its `baseUrl` at the credential proxy. The proxy adds `Authorization: Bearer <key>` to `POST <baseUrl path>/chat/completions` on the `baseUrl`'s host and refuses every other path. When the run starts, `ValueError` is raised for a provider missing from `models.json`, another `api`, a `baseUrl` that is not `https` on 443, a model with its own `baseUrl`, or a key that is missing, a `!command` or an env var name.
 
 With `output`, `transcripts/` there is mounted over `~/.pi/agent/sessions`. The staged credentials sit outside it.
 

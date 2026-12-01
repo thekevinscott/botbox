@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 import pytest
 
-from botbox.agents.pi.OpenRouterKey import OpenRouterKey
+from botbox.agents.pi.OpenRouterKey import OpenRouterKey, without_secrets
 
 MODULE = f"{__package__}.OpenRouterKey"
 
@@ -181,3 +181,9 @@ def describe_OpenRouterKey() -> None:
                 "api": "x",
                 "baseUrl": "http://proxy/api/v1",
             }
+
+
+def describe_without_secrets() -> None:
+    def it_names_the_given_label_when_it_refuses_a_base_url() -> None:
+        with pytest.raises(ValueError, match=r"^provider 'glm' model 'a' sets its own baseUrl"):
+            without_secrets([{"id": "a", "baseUrl": "https://elsewhere"}], "provider 'glm'")
