@@ -99,7 +99,15 @@ def describe_ProviderKey() -> None:
                 ProviderKey(path, "glm").read()
 
         @pytest.mark.parametrize(
-            "url", [None, "", "http://llm.example/v1", "https://llm.example:8443/v1", "https:///v1"]
+            "url",
+            [
+                None,
+                "",
+                "http://llm.example/v1",
+                "wss://llm.example/v1",
+                "https://llm.example:8443/v1",
+                "https:///v1",
+            ],
         )
         def it_refuses_a_base_url_not_https_on_443(path: Path, url: str | None) -> None:
             write(path, {"baseUrl": url})
