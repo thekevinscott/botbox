@@ -1,7 +1,7 @@
 """Models the pinned Claude Code must know. Billed; key via conftest.
 
-claude-opus-5-5 needs 2.1.280 or newer. Before 2.1.335 claude-fable-5-2 is an unrecognised
-model, which Claude Code runs on a 200k context window instead of 1M.
+claude-opus-5-5 needs 2.1.280 or newer. 2.1.296 does not know claude-fable-5-2 and gives it a
+200k context window instead of 1M.
 """
 
 import asyncio
@@ -38,9 +38,11 @@ def describe_claude_fable_5_2() -> None:
 
     @pytest.fixture(scope="module")
     def fable_result(fable_output: Path) -> RunResult:
-        agent = ClaudeAgent(model="claude-fable-5-2", api_key=ANTHROPIC_API_KEY)
+        agent = ClaudeAgent(model="claude-fable-5-2")
         return asyncio.run(Botbox(agent).run(agent.command("say ok"), output=fable_output))
 
-    def it_is_a_recognised_model(fable_result: RunResult, fable_output: Path) -> None:
-        stderr = (fable_output / "stderr.txt").read_text()
-        assert "unrecognized_model" not in stderr, stderr
+    @pytest.mark.usefixtures("fable_result")
+    def it_gets_a_1m_context_window(fable_output: Path) -> None:
+        stdout = (fable_output / "stdout.txt").read_text()
+        usage = json.loads(stdout)["modelUsage"]["claude-fable-5-2"]
+        assert usage["contextWindow"] == 1_000_000, stdout
