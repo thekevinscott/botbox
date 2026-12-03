@@ -1,4 +1,8 @@
-"""claude-opus-5-5, which Claude Code before 2.1.280 cannot call. Billed; key via conftest."""
+"""Models the pinned Claude Code must know. Billed; key via conftest.
+
+claude-opus-5-5 needs 2.1.280 or newer. Before 2.1.335 claude-fable-5-2 is an unrecognised
+model, which Claude Code runs on a 200k context window instead of 1M.
+"""
 
 import asyncio
 import json
@@ -25,3 +29,18 @@ def describe_claude_opus_5_5() -> None:
     def it_reports_no_error(output: Path) -> None:
         stdout = (output / "stdout.txt").read_text()
         assert json.loads(stdout)["is_error"] is False, stdout
+
+
+def describe_claude_fable_5_2() -> None:
+    @pytest.fixture(scope="module")
+    def fable_output(tmp_path_factory: pytest.TempPathFactory) -> Path:
+        return tmp_path_factory.mktemp("fable")
+
+    @pytest.fixture(scope="module")
+    def fable_result(fable_output: Path) -> RunResult:
+        agent = ClaudeAgent(model="claude-fable-5-2", api_key=ANTHROPIC_API_KEY)
+        return asyncio.run(Botbox(agent).run(agent.command("say ok"), output=fable_output))
+
+    def it_is_a_recognised_model(fable_result: RunResult, fable_output: Path) -> None:
+        stderr = (fable_output / "stderr.txt").read_text()
+        assert "unrecognized_model" not in stderr, stderr
