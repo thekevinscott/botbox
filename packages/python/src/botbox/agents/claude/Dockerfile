@@ -4,7 +4,7 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends git ca-certificates socat && \
     rm -rf /var/lib/apt/lists/*
 
-RUN npm install -g @anthropic-ai/claude-code@2.1.296
+RUN npm install -g @anthropic-ai/claude-code@2.1.335
 
 RUN usermod --login user --home /home/user --move-home node && groupmod --new-name user node
 
