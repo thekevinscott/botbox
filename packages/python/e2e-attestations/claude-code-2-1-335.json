@@ -1,0 +1,7 @@
+{
+  "command": "uv run --env-file ../../.env pytest tests/e2e/model_test.py -k fable",
+  "ran_at": 1796325279,
+  "exit_code": 0,
+  "commit": "6bb03352b162cfa57ead93ad0b5296f3c1598f56",
+  "branch": "claude-code-2-1-335"
+}
